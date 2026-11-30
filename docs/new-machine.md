@@ -50,8 +50,14 @@ npm run lint     # ต้องไม่มี error
 
 สองอย่างนี้ไม่อยู่ใน git — ไม่ย้ายก็ใช้งานได้ แต่ Claude จะจำบริบทเดิมไม่ได้
 
-1. **โฟลเดอร์ `.claude/` ในโปรเจกต์** (skills ด้านดีไซน์/แอนิเมชัน เช่น `prototype`, `emil-design-eng`)
-   ถูก `.gitignore` ไว้ — ก๊อปโฟลเดอร์ `.claude/` และไฟล์ `skills-lock.json` จากเครื่องเก่ามาวางที่รากโปรเจกต์
+1. **โฟลเดอร์ `.claude/skills/` ในโปรเจกต์** (skills ด้านดีไซน์/แอนิเมชัน เช่น `prototype`, `emil-design-eng`)
+   ตั้งใจไม่ commit — ก๊อป `.claude/skills/` และไฟล์ `skills-lock.json` จากเครื่องเก่ามาวางที่รากโปรเจกต์
+   แล้วเพิ่ม 2 บรรทัดนี้ท้ายไฟล์ `.git/info/exclude` ไม่งั้นจะโผล่เป็นไฟล์ใหม่รอ commit
+   (เครื่องเก่าซ่อนไว้ด้วยไฟล์นี้ ซึ่งไม่ไปกับ git):
+   ```
+   .claude/skills/
+   skills-lock.json
+   ```
 2. **ความจำของ Claude** อยู่นอกโปรเจกต์ที่
    `%USERPROFILE%\.claude\projects\<ชื่อตามที่อยู่โปรเจกต์>\memory\`
    (เครื่องเก่าโปรเจกต์อยู่ที่ `C:\Test\bad\badminton-match` → โฟลเดอร์ชื่อ `c--Test-bad-badminton-match`)
