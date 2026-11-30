@@ -163,7 +163,7 @@ alter publication supabase_realtime
 ### 2. รันเว็บ
 
 ```bash
-cp env.example .env      # แล้วใส่ค่าจาก Supabase → Project Settings → API
+cp .env.template .env   # แล้วใส่ค่าจาก Supabase → Project Settings → API
 npm install
 npm run dev
 ```

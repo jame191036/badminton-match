@@ -19,11 +19,11 @@ npm install
 ## 3. สร้างไฟล์ `.env` ⚠️ ไม่ได้อยู่ใน git
 
 ```bash
-cp env.example .env
+cp .env.template .env
 ```
 
 แล้วใส่ 2 ค่า — **ก๊อปไฟล์ `.env` จากเครื่องเก่ามาทั้งไฟล์ง่ายที่สุด** หรือเอาใหม่จาก
-Supabase → Project Settings → API:
+Supabase → Project Settings → API (หรือ Vercel → Settings → Environment Variables ซึ่งใส่ไว้ชุดเดียวกัน):
 
 | ตัวแปร | เอามาจาก |
 |---|---|

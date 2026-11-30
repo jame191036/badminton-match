@@ -14,7 +14,7 @@ npm run check    # assert-based self-check of src/utils/{pairing,billing,report}
 
 No test framework is set up in this repo.
 
-Requires a `.env` with `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (see `env.example`). Without them the app renders but every Supabase call fails; `src/lib/supabaseClient.js` only logs an error.
+Requires a `.env` with `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (copy `.env.template`; the repo is public, so the template keeps placeholders only). Without them the app renders but every Supabase call fails; `src/lib/supabaseClient.js` only logs an error.
 
 ## What this is
 
