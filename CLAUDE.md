@@ -24,6 +24,12 @@ Rationale for every structural decision lives in [`docs/redesign-plan.md`](docs/
 
 Stack: React 19 + Vite (aliased to `rolldown-vite`) + Supabase (auth, Postgres, realtime) + react-router-dom. No state library, no CSS framework — plain CSS in `src/index.css` / `src/app.css` driven by CSS variables and a `data-theme` attribute.
 
+## Working with the owner
+
+**Never commit or push on your own.** Make the change, check it passes, report, and wait until the owner explicitly says to commit / push / open a PR — even when the work is finished and lint is clean. They want to review first and decide what goes into which commit. The usual flow once they do: a new branch → push to `origin` (`jame191036/badminton-match`) → PR into `main` → the owner merges → on "merge แล้ว" switch back to `main`, pull, and delete the merged local branch. Push straight to `main` only when they say so. SQL migrations are always run by the owner in the Supabase SQL editor; say plainly when a change needs one, and that it must run before the code that depends on it is merged.
+
+**The visual design is settled — do not propose redesigning the app.** The current look (green brand + coral accent, Kanit for display and IBM Plex Sans Thai for body, light/dark via `data-theme`) was kept on purpose. On 2026-11-20 five whole-app directions were prototyped (court lines, sports broadcast, notebook, newspaper, neo-brutalism) and the owner rejected all of them; five earlier rounds of court-card prototypes also ended with the owner choosing the existing swipe design. What they did accept is a targeted fix on the current look — replacing the 🏸 emoji with a real logo (`src/components/Logo.jsx`). So if asked to make the app "look better" or "less like AI", first ask whether they mean refining details (fonts, icons, shadows, radii, spacing) on the current look, and default to that.
+
 ## Architecture
 
 **Layering is strict — respect it.** Components under `src/components/` are presentational only: they receive props and never import `supabase`. All data access lives in `src/hooks/` (simple load-and-refetch hooks share `useLoad`); `src/pages/` wires hooks to components.
