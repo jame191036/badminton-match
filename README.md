@@ -114,6 +114,8 @@
 
 ต้องมี Node 20+ และ project ของ [Supabase](https://supabase.com) หนึ่งอัน (แพลนฟรีพอ)
 
+> ฐานข้อมูลตั้งไว้แล้ว แค่ย้ายไปทำงานบนเครื่องใหม่ → ดู [docs/new-machine.md](docs/new-machine.md) แทน
+
 ### 1. ตั้งฐานข้อมูล
 
 **ฐานใหม่** — เปิด **SQL Editor** ใน Supabase แล้วรัน 2 ไฟล์นี้ตามลำดับ **ไม่ต้องรัน migration**
