@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabaseClient'
+import { useRevalidateOnResume } from './useRevalidateOnResume'
 
 function mapDay(row) {
   return {
@@ -51,8 +52,10 @@ export function usePlayDay(sessionId) {
   const refetch = useCallback(() => setReloadKey((k) => k + 1), [])
   const clearSaveError = useCallback(() => setSaveError(''), [])
 
-  // เวลาที่แก้ราคาครั้งล่าสุด — ใช้กันไม่ให้ realtime เขียนทับขณะกำลังพิมพ์
+  // เวลาที่แก้ราคาครั้งล่าสุด — ใช้กันไม่ให้ realtime หรือรีเฟรชอัตโนมัติเขียนทับขณะกำลังพิมพ์
   const lastEditRef = useRef(0)
+  // sessionId ที่โหลดข้อมูลรอบแรกไปแล้ว — แยกรอบโหลดแรกกับรอบรีเฟรช
+  const loadedSessionRef = useRef(null)
   // ตัวจับเวลาหน่วงการบันทึกราคา และค่าล่าสุดที่รอเขียน
   const saveTimerRef = useRef(null)
   const pendingRef = useRef(null)
@@ -75,14 +78,20 @@ export function usePlayDay(sessionId) {
       }
 
       if (data) {
+        const isInitialForSession = loadedSessionRef.current !== sessionId
+        loadedSessionRef.current = sessionId
+
         setError('')
         setDay(mapDay(data))
         setCourts(courtsRes.data ?? [])
-        setBilling({
-          hourlyRate: data.hourly_rate ? String(data.hourly_rate) : '',
-          shuttlePrice: data.shuttle_price ? String(data.shuttle_price) : '',
-          shuttleCount: data.shuttle_count ? String(data.shuttle_count) : '',
-        })
+        // รอบรีเฟรช (เช่นเปิดจอมือถือกลับมา) อย่าทับช่องราคาที่ผู้ใช้กำลังพิมพ์หรือยังรอบันทึกอยู่
+        if (isInitialForSession || (!pendingRef.current && Date.now() - lastEditRef.current > 3000)) {
+          setBilling({
+            hourlyRate: data.hourly_rate ? String(data.hourly_rate) : '',
+            shuttlePrice: data.shuttle_price ? String(data.shuttle_price) : '',
+            shuttleCount: data.shuttle_count ? String(data.shuttle_count) : '',
+          })
+        }
 
         // บทบาทของเราในก๊วนนี้ — ใช้ตัดสินว่าจะโชว์ปุ่มจัดการหรือไม่
         // viewer เห็นปุ่มแล้วกดไม่ได้ จะดูเหมือนแอปพัง ทั้งที่ RLS ทำงานถูก
@@ -169,6 +178,8 @@ export function usePlayDay(sessionId) {
   useEffect(() => {
     if (!sessionId) return
 
+    let hasSubscribed = false
+
     const channel = supabase
       .channel(`session-meta-${sessionId}`)
       .on(
@@ -181,7 +192,7 @@ export function usePlayDay(sessionId) {
 
           // ราคาอัปเดตเฉพาะตอนที่เราไม่ได้เพิ่งพิมพ์เอง ไม่งั้นตัวเลขในช่อง
           // จะกระตุกกลับระหว่างพิมพ์ (echo ของการบันทึกตัวเราเองก็เข้าทางนี้)
-          if (Date.now() - lastEditRef.current > 3000) {
+          if (!pendingRef.current && Date.now() - lastEditRef.current > 3000) {
             setBilling({
               hourlyRate: row.hourly_rate ? String(row.hourly_rate) : '',
               shuttlePrice: row.shuttle_price ? String(row.shuttle_price) : '',
@@ -190,10 +201,18 @@ export function usePlayDay(sessionId) {
           }
         },
       )
-      .subscribe()
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          if (hasSubscribed) refetch()
+          else hasSubscribed = true
+        }
+      })
 
     return () => supabase.removeChannel(channel)
-  }, [sessionId])
+  }, [sessionId, refetch])
+
+  // เปิดจอมือถือกลับมาหรือเน็ตติดใหม่ -> โหลดสถานะวันเล่นและราคาใหม่ด้วย (เช่นเพื่อนกดเริ่ม/จบวันไปแล้ว)
+  useRevalidateOnResume(refetch, Boolean(sessionId))
 
   /**
    * เปลี่ยนการตั้งค่าการจับคู่ — โชว์บนจอทันทีแล้วค่อยยิงขึ้น server

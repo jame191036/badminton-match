@@ -2,6 +2,9 @@ import { useCallback, useEffect } from 'react'
 import { supabase } from '../lib/supabaseClient'
 import { mapClub } from './useClubs'
 import { useLoad } from './useLoad'
+import { useRevalidateOnResume } from './useRevalidateOnResume'
+
+const REALTIME_DEBOUNCE_MS = 180
 
 export function mapDay(row) {
   return {
@@ -81,17 +84,37 @@ export function useClubDays(clubId) {
   useEffect(() => {
     if (!clubId) return
 
+    let timer = null
+    let hasSubscribed = false
+    const scheduleRefetch = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => {
+        timer = null
+        refetch()
+      }, REALTIME_DEBOUNCE_MS)
+    }
+
     const channel = supabase
       .channel(`club-days-${clubId}`)
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'sessions', filter: `club_id=eq.${clubId}` },
-        () => refetch(),
+        scheduleRefetch,
       )
-      .subscribe()
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          if (hasSubscribed) scheduleRefetch()
+          else hasSubscribed = true
+        }
+      })
 
-    return () => supabase.removeChannel(channel)
+    return () => {
+      clearTimeout(timer)
+      supabase.removeChannel(channel)
+    }
   }, [clubId, refetch])
+
+  useRevalidateOnResume(refetch, Boolean(clubId))
 
   // ค่าตั้งต้นจากวันล่าสุดของก๊วนนี้ ใช้ prefill ฟอร์มสร้างวันเล่น
   const loadDefaults = useCallback(async () => {

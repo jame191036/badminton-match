@@ -1,6 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../lib/supabaseClient'
 import { pairKey, pickNextMatch, repeatGroupReason } from '../utils/pairing'
+import { useRevalidateOnResume } from './useRevalidateOnResume'
+
+// หน่วงการ refetch จาก realtime เล็กน้อย — หนึ่งคำสั่งอย่างจบเกมหรือจับคู่แก้หลายแถวพร้อมกัน
+// (players + matches + match_players) ถ้าไม่รวบจะยิง refetchAll ซ้อนกันหลายรอบทันที
+const REALTIME_DEBOUNCE_MS = 180
 
 // map แถวจาก DB (snake_case) ให้เป็น shape เดิมที่ components ใช้อยู่ (camelCase)
 function mapPlayer(row) {
@@ -32,9 +37,17 @@ export function useBadmintonData(sessionId, queueMode = 'sequential', forceRest 
   const [loading, setLoading] = useState(true)
   // ข้อความ error ของคำสั่งล่าสุด (ส่วนใหญ่มาจาก RPC เป็นภาษาไทยอยู่แล้ว)
   const [actionError, setActionError] = useState('')
+  // เลขลำดับคำขอ — กันคำตอบของรอบเก่าที่ช้ากว่ามาทับข้อมูลใหม่กว่า (รวมถึงตอนเปลี่ยนหน้า/unmount)
+  const requestIdRef = useRef(0)
+  // ตัวจับเวลาหน่วง realtime — เก็บเป็น ref เพื่อให้การ refetch โดยตรงยกเลิกรอบที่รออยู่ได้
+  const realtimeTimerRef = useRef(null)
 
   const refetchAll = useCallback(async () => {
     if (!sessionId) return
+
+    clearTimeout(realtimeTimerRef.current)
+    realtimeTimerRef.current = null
+    const reqId = ++requestIdRef.current
 
     const [
       playersRes,
@@ -58,14 +71,19 @@ export function useBadmintonData(sessionId, queueMode = 'sequential', forceRest 
       supabase.from('v_pair_history').select('*').eq('session_id', sessionId),
     ])
 
-    setPairStats(
-      new Map(
-        (pairsRes.data ?? []).map((r) => [
-          pairKey(r.player_a, r.player_b),
-          { together: r.together_count, against: r.against_count },
-        ])
+    // มีรอบใหม่กว่าเริ่มไปแล้วหรือออกจากหน้านี้ไปแล้ว — ทิ้งผลรอบเก่า
+    if (reqId !== requestIdRef.current) return
+
+    if (pairsRes.data) {
+      setPairStats(
+        new Map(
+          pairsRes.data.map((r) => [
+            pairKey(r.player_a, r.player_b),
+            { together: r.together_count, against: r.against_count },
+          ])
+        )
       )
-    )
+    }
 
     if (playersRes.data) {
       // เวลาที่เล่นจริงคิดจาก started_at/ended_at ของแมตช์ ผ่าน view
@@ -166,36 +184,62 @@ export function useBadmintonData(sessionId, queueMode = 'sequential', forceRest 
       await refetchAll()
     }
     load()
+    return () => {
+      requestIdRef.current += 1
+    }
   }, [refetchAll])
 
-  // realtime: มีอะไรเปลี่ยนในตารางที่เกี่ยวข้อง -> refetch ทั้งชุดใหม่
+  // realtime: มีอะไรเปลี่ยนในตารางที่เกี่ยวข้อง -> รวบแล้วยิง refetch ทั้งชุดใหม่
   // (ง่ายและชัวร์ที่สุดสำหรับแอปขนาดนี้ ไม่ต้อง diff state เอง)
   useEffect(() => {
     if (!sessionId) return
+
+    const scheduleRefetch = () => {
+      clearTimeout(realtimeTimerRef.current)
+      realtimeTimerRef.current = setTimeout(() => {
+        realtimeTimerRef.current = null
+        refetchAll()
+      }, REALTIME_DEBOUNCE_MS)
+    }
+
+    // ถ้า websocket หลุดกลางคันแล้วต่อกลับได้เอง ให้ดึงข้อมูลตามเก็บ event ที่ตกหล่นไปด้วย
+    let hasSubscribed = false
 
     const channel = supabase
       .channel(`session-${sessionId}`)
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'players', filter: `session_id=eq.${sessionId}` },
-        refetchAll
+        scheduleRefetch
       )
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'courts', filter: `session_id=eq.${sessionId}` },
-        refetchAll
+        scheduleRefetch
       )
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'matches', filter: `session_id=eq.${sessionId}` },
-        refetchAll
+        scheduleRefetch
       )
       // match_players ไม่มีคอลัมน์ session_id ตรงๆ เลยฟังทุกแถวแล้วปล่อยให้ refetchAll กรองเอง
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'match_players' }, refetchAll)
-      .subscribe()
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'match_players' }, scheduleRefetch)
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          if (hasSubscribed) scheduleRefetch()
+          else hasSubscribed = true
+        }
+      })
 
-    return () => supabase.removeChannel(channel)
+    return () => {
+      clearTimeout(realtimeTimerRef.current)
+      realtimeTimerRef.current = null
+      supabase.removeChannel(channel)
+    }
   }, [sessionId, refetchAll])
+
+  // เปิดจอมือถือกลับมาหรือเน็ตติดใหม่ -> รีเฟรชกระดานทันที ไม่ต้องรอกดปุ่มรีเฟรชเอง
+  useRevalidateOnResume(refetchAll, Boolean(sessionId))
 
   // ---------- actions ----------
 
