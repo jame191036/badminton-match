@@ -26,3 +26,30 @@ export async function shareFile(blob, fileName, text) {
   setTimeout(() => URL.revokeObjectURL(url), 10000)
   return 'downloaded'
 }
+
+/**
+ * คัดลอกข้อความลงคลิปบอร์ด — ใช้ Clipboard API ก่อน แล้วค่อยถอยไปใช้ textarea
+ * (ตอนเปิดผ่าน IP วงแลนแบบ HTTP บางเบราว์เซอร์ปิด navigator.clipboard ไว้)
+ */
+export async function copyText(text) {
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text)
+      return true
+    } catch {
+      // ถอยไปใช้วิธีสำรองด้านล่าง
+    }
+  }
+
+  const el = document.createElement('textarea')
+  el.value = text
+  el.setAttribute('readonly', '')
+  el.style.position = 'fixed'
+  el.style.opacity = '0'
+  document.body.appendChild(el)
+  el.select()
+  const ok = document.execCommand('copy')
+  document.body.removeChild(el)
+  if (!ok) throw new Error('เบราว์เซอร์ไม่อนุญาตให้คัดลอกข้อความ')
+  return true
+}

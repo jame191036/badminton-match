@@ -93,6 +93,46 @@ export function reportShareText(report) {
   ].join('\n')
 }
 
+/**
+ * ข้อความสรุปฉบับเต็มสำหรับก๊อปวางเข้ากลุ่ม LINE โดยตรง
+ * ใช้ข้อมูลชุดเดียวกับ PDF/รูป เพื่อให้ตัวเลขตรงกันเสมอทั้งแบบหารเท่ากันและหารตามเกม
+ */
+export function reportCopyText(report) {
+  const [games, players, total, per] = report.tiles
+  const byGames = report.splitMode === 'games'
+
+  const lines = [
+    `สรุป${report.clubName}`,
+    report.dateLabel,
+    `${report.place} · ${report.timeLabel}`,
+    '',
+    `เกมที่เล่น: ${games.value} เกม · ผู้เล่น: ${players.value}`,
+    `ยอดรวม: ${total.value} · ${per.label}: ${per.value}`,
+  ]
+
+  if (report.rows.length > 0) {
+    lines.push('', byGames ? 'รายชื่อและยอดรายคน:' : 'รายชื่อผู้เล่น:')
+    for (const r of report.rows) {
+      const excluded = r.amount === 'ไม่ร่วมจ่าย'
+      if (byGames) {
+        const payText = excluded ? 'ไม่ร่วมจ่าย' : `${r.amount} บาท`
+        lines.push(`${r.pos}. ${r.name} — ${r.games} เกม · ${payText}`)
+      } else {
+        const parts = [`${r.games} เกม`]
+        if (r.minutes && r.minutes !== '—') parts.push(r.minutes)
+        if (excluded) parts.push('ไม่ร่วมจ่าย')
+        lines.push(`${r.pos}. ${r.name} — ${parts.join(' · ')}`)
+      }
+    }
+  }
+
+  if (report.notes.length > 0) {
+    lines.push('', ...report.notes.map((n) => `• ${n}`))
+  }
+
+  return lines.join('\n')
+}
+
 /** ชื่อไฟล์ที่เดาได้ เรียงตามวันได้เองเวลามีหลายไฟล์ */
 export function reportFileName(report, ext) {
   const safe = report.clubName.replace(/[\\/:*?"<>|\s]+/g, '-')

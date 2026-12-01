@@ -1,18 +1,20 @@
 import { mmss } from '../utils/date'
+import AsyncButton from './AsyncButton'
 
 // นาที:วินาที แบบเดียวกับนาฬิกาที่เดินอยู่บนคอร์ต
 // เกมแบดส่วนใหญ่ 10-25 นาที การบอกเป็นวินาทีด้วยจึงยังอ่านง่าย
 
 /**
- * history คือ 30 เกมล่าสุดเท่านั้น (ดู useBadmintonData) ยอดรวมจึงเอามาจาก
- * summary ของทั้งวัน ไม่ใช่นับจากลิสต์ ไม่งั้นเล่นเกิน 30 เกมแล้วตัวเลขค้างที่ 30
+ * history โหลดเริ่มต้น 30 เกมล่าสุดและกดโหลดเพิ่มได้ (ดู useBadmintonData)
+ * ยอดรวมจึงเอามาจาก summary ของทั้งวัน ไม่ใช่นับจากลิสต์อย่างเดียว
  */
-export default function MatchHistory({ history, summary }) {
+export default function MatchHistory({ history, summary, onLoadMore }) {
   if (history.length === 0) {
     return <p className="empty-state small">ยังไม่มีประวัติการแข่งขัน</p>
   }
 
-  const games = summary?.finishedGames ?? history.length
+  const games = Math.max(summary?.finishedGames ?? 0, history.length)
+  const remaining = Math.max(0, games - history.length)
   const totalMinutes = summary?.totalPlayMinutes ?? 0
   const avgSeconds = games > 0 && totalMinutes > 0 ? (totalMinutes * 60) / games : null
 
@@ -26,8 +28,10 @@ export default function MatchHistory({ history, summary }) {
           {totalMinutes} นาที
         </p>
       )}
-      {games > history.length && (
-        <p className="panel-hint">แสดง {history.length} เกมล่าสุด</p>
+      {remaining > 0 && (
+        <p className="panel-hint">
+          แสดง {history.length} จาก {games} เกมล่าสุด
+        </p>
       )}
 
       <div className="history-item history-head" aria-hidden="true">
@@ -41,8 +45,8 @@ export default function MatchHistory({ history, summary }) {
       <ul className="history-list">
         {history.map((h, i) => (
           <li key={h.id} className="history-item">
-            {/* เลขเกมจริงของวัน ไม่ใช่ตำแหน่งแถว — ลิสต์เรียงใหม่สุดขึ้นก่อนและตัดไว้ 30 แถว
-                ถ้านับ 1..30 จากบนจะอ่านเหมือนเป็นเกมแรก ๆ ของวันทั้งที่เป็นเกมท้าย */}
+            {/* เลขเกมจริงของวัน ไม่ใช่ตำแหน่งแถว — ลิสต์เรียงใหม่สุดขึ้นก่อน
+                ถ้านับ 1..N จากบนจะอ่านเหมือนเป็นเกมแรก ๆ ของวันทั้งที่เป็นเกมท้าย */}
             <span className="history-pos mono">{games - i}</span>
             <span className="history-time mono">
               {h.startTime && `${h.startTime}–`}
@@ -60,6 +64,14 @@ export default function MatchHistory({ history, summary }) {
           </li>
         ))}
       </ul>
+
+      {remaining > 0 && onLoadMore && (
+        <div className="history-more">
+          <AsyncButton className="btn-ghost" busyLabel="กำลังโหลด..." onClick={onLoadMore}>
+            โหลดเพิ่ม (เหลืออีก {remaining} เกม)
+          </AsyncButton>
+        </div>
+      )}
     </>
   )
 }

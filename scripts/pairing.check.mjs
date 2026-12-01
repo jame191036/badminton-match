@@ -1,7 +1,7 @@
 import assert from 'node:assert'
 import { pickNextMatch, pairKey, repeatGroupReason } from '../src/utils/pairing.js'
 import { computeBilling, splitShares } from '../src/utils/billing.js'
-import { buildDayReport, reportColumns } from '../src/utils/report.js'
+import { buildDayReport, reportColumns, reportCopyText } from '../src/utils/report.js'
 import { mmss } from '../src/utils/date.js'
 const P = (id, skill, g = 0) => ({ id, skill, gamesPlayed: g, queuedAt: id })
 const sum = (t) => t.reduce((s, p) => s + p.skill, 0)
@@ -194,6 +194,11 @@ assert.deepEqual(rep.rows.map((r) => r.amount), ['357.14', '142.86'])
 assert.ok(reportColumns(rep).some((c) => c.key === 'amount'))
 assert.ok(reportColumns(rep).every((c) => rep.rows.every((r) => r[c.key] !== undefined)))
 assert.ok(rep.notes.some((n) => n.includes('หารตามจำนวนเกม')))
+// ข้อความสรุปสำหรับก๊อปเข้า LINE: โหมดตามเกมต้องมีรายชื่อพร้อมยอดรายคน และโหมดเท่ากันต้องมียอดต่อคน
+const copyByGames = reportCopyText(rep)
+assert.ok(copyByGames.includes('สรุปก๊วนทดสอบ') && copyByGames.includes('357.14 บาท') && copyByGames.includes('142.86 บาท'))
+const copyEqual = reportCopyText(buildDayReport({ ...REP, day: { ...openDay, status: 'done', finals: frozen } }))
+assert.ok(copyEqual.includes('คนละ: 250 บาท') && copyEqual.includes('1. Ae — 5 เกม'))
 
 // court clock: a game left running past an hour must read as hours, not "264:50"
 assert.equal(mmss(13), '00:13')

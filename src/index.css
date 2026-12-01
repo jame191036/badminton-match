@@ -133,14 +133,16 @@ summary,
 .tap-target,
 .btn-icon,
 .queue-mode-btn,
-.court-controls button {
+.court-controls button,
+.shuttle-controls button {
   position: relative;
 }
 
 .tap-target::after,
 .btn-icon::after,
 .queue-mode-btn::after,
-.court-controls button::after {
+.court-controls button::after,
+.shuttle-controls button::after {
   content: '';
   position: absolute;
   top: 50%;

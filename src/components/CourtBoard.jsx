@@ -119,6 +119,8 @@ export default function CourtBoard({
   onChangeQueueMode,
   forceRest,
   onChangeForceRest,
+  shuttleCount = 0,
+  onChangeShuttleCount,
 }) {
   const ignoresRest = IGNORES_FORCE_REST.includes(queueMode)
   const hasRunning = courts.some((c) => c.match?.status === 'playing')
@@ -130,9 +132,33 @@ export default function CourtBoard({
 
   return (
     <div className="court-board">
-      {/* ไม่มีหัวข้อซ้ำตรงนี้ — หน้าที่เรียกใช้ใส่ <h2> ให้แล้ว
-          (ปุ่มเพิ่ม/ลดคอร์ตจึงชิดขวาด้วย justify-content ของกล่องนี้) */}
+      {/* แถบเครื่องมือด่วนเหนือกระดาน: ซ้ายนับลูกแบดด่วน ขวาเพิ่ม/ลดคอร์ต */}
       <div className="court-board-head">
+        <div className="shuttle-controls">
+          {!readOnly && onChangeShuttleCount && (
+            <button
+              type="button"
+              className="btn-ghost"
+              aria-label="ลดจำนวนลูกแบด 1 ลูก"
+              disabled={shuttleCount <= 0}
+              onClick={() => onChangeShuttleCount(Math.max(0, shuttleCount - 1))}
+            >
+              −
+            </button>
+          )}
+          <span className="mono">ลูกแบด {shuttleCount} ลูก</span>
+          {!readOnly && onChangeShuttleCount && (
+            <button
+              type="button"
+              className="btn-ghost shuttle-add"
+              aria-label="เพิ่มจำนวนลูกแบด 1 ลูก"
+              onClick={() => onChangeShuttleCount(shuttleCount + 1)}
+            >
+              +1 ลูก
+            </button>
+          )}
+        </div>
+
         <div className="court-controls">
           {!readOnly && (
             <AsyncButton onClick={onRemoveCourt} disabled={courts.length <= 1}>

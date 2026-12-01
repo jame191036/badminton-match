@@ -17,6 +17,7 @@ import { computeBilling, formatBaht, isPayer, splitShares } from '../utils/billi
 import { SkeletonCourts, SkeletonHead, SkeletonQueue } from '../components/Skeleton'
 import { useConfirm } from '../hooks/useConfirm'
 import AsyncButton from '../components/AsyncButton'
+import NameText from '../components/NameText'
 import { clock, formatMinutes, hoursBetween, thaiDate } from '../utils/date'
 
 // count คืน null = ไม่ต้องโชว์ตัวเลขบนแท็บ
@@ -72,10 +73,12 @@ export default function PlayDayPage() {
     history,
     summary,
     repeatGroup,
+    nextUp,
     loading: boardLoading,
     actionError,
     clearActionError,
     refresh: refreshBoard,
+    loadMoreHistory,
     addPlayer,
     removePlayer,
     togglePaying,
@@ -98,6 +101,7 @@ export default function PlayDayPage() {
   const [tab, setTab] = useState('board')
   const waitingCount = players.filter((p) => p.status === 'waiting').length
   const resting = players.filter((p) => p.status === 'resting')
+  const shuttleCount = Math.max(0, Math.floor(Number(billing.shuttleCount) || 0))
 
   const isClosed = day?.status === 'done'
   // แก้อะไรไม่ได้แล้วถ้าวันจบไปแล้ว ต่อให้เป็นเจ้าของก็ตาม
@@ -433,6 +437,31 @@ export default function PlayDayPage() {
                   {canEdit && <span className="resting-strip-hint">กดชื่อคนที่มาแล้วเพื่อเข้าคิว</span>}
                 </div>
               )}
+
+              {/* เห็น 4 คนถัดไปบนหน้าคอร์ตเลย เรียกเตรียมตัวได้โดยไม่ต้องสลับไปแท็บผู้เล่น */}
+              {nextUp.length > 0 && (
+                <div className="next-queue-strip">
+                  <span className="next-queue-label">
+                    {waitingCount >= 4 ? 'คิวถัดไป' : `รอคิวอยู่ ${waitingCount} คน`}
+                  </span>
+                  {nextUp.map((p) => (
+                    <span key={p.id} className="next-queue-chip">
+                      <NameText name={p.name} />
+                      <span className="next-queue-games mono">{p.gamesPlayed}ก.</span>
+                    </span>
+                  ))}
+                  {waitingCount > nextUp.length && (
+                    <button
+                      type="button"
+                      className="next-queue-more"
+                      onClick={() => setTab('players')}
+                    >
+                      +อีก {waitingCount - nextUp.length} คน
+                    </button>
+                  )}
+                </div>
+              )}
+
               {boardLoading ? (
                 <SkeletonCourts />
               ) : (
@@ -446,6 +475,10 @@ export default function PlayDayPage() {
                   onChangeQueueMode={updateQueueMode}
                   forceRest={day.forceRest}
                   onChangeForceRest={updateForceRest}
+                  shuttleCount={shuttleCount}
+                  onChangeShuttleCount={(next) =>
+                    updateBilling({ ...billing, shuttleCount: next > 0 ? String(next) : '' })
+                  }
                   onAddCourt={addCourt}
                   onRemoveCourt={removeCourt}
                   onRenameCourt={renameCourt}
@@ -513,7 +546,7 @@ export default function PlayDayPage() {
           {activeTab === 'history' && (
             <section className="panel">
               <h2>ประวัติการแข่งขัน</h2>
-              <MatchHistory history={history} summary={summary} />
+              <MatchHistory history={history} summary={summary} onLoadMore={loadMoreHistory} />
             </section>
           )}
         </>

@@ -7,6 +7,31 @@ import { useRevalidateOnResume } from './useRevalidateOnResume'
 // (players + matches + match_players) ถ้าไม่รวบจะยิง refetchAll ซ้อนกันหลายรอบทันที
 const REALTIME_DEBOUNCE_MS = 180
 
+// โหลดประวัติทีละชุด — รอบรีเฟรชปกติจะได้ไม่ดึงประวัติทั้งวันซ้ำทุกครั้งที่จบเกม
+const HISTORY_PAGE_SIZE = 30
+
+function mapHistoryRow(h) {
+  const clock = (v) =>
+    v ? new Date(v).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) : ''
+
+  // เวลาที่ใช้จริงของเกมนั้น คิดจากตอนกด "เริ่มเกม" ถึงตอนกด "จบเกม"
+  // (ไม่ใช่ตั้งแต่จับคู่ลงคอร์ต — ช่วง pending ยังไม่ได้ตีกัน)
+  const seconds =
+    h.started_at && h.ended_at
+      ? Math.max(0, (new Date(h.ended_at) - new Date(h.started_at)) / 1000)
+      : null
+
+  return {
+    id: h.id,
+    time: clock(h.ended_at),
+    startTime: clock(h.started_at),
+    durationSeconds: seconds,
+    courtName: h.court_name,
+    teamA: h.team_a_names ?? [],
+    teamB: h.team_b_names ?? [],
+  }
+}
+
 // map แถวจาก DB (snake_case) ให้เป็น shape เดิมที่ components ใช้อยู่ (camelCase)
 function mapPlayer(row) {
   return {
@@ -39,6 +64,10 @@ export function useBadmintonData(sessionId, queueMode = 'sequential', forceRest 
   const [actionError, setActionError] = useState('')
   // เลขลำดับคำขอ — กันคำตอบของรอบเก่าที่ช้ากว่ามาทับข้อมูลใหม่กว่า (รวมถึงตอนเปลี่ยนหน้า/unmount)
   const requestIdRef = useRef(0)
+  // แยกตัวนับของประวัติต่างหาก เพื่อให้การกด "โหลดเพิ่ม" ไม่ไปยกเลิก refetchAll ของคอร์ต/ผู้เล่น
+  const historyReqIdRef = useRef(0)
+  // จำนวนแถวประวัติที่ผู้ใช้ขยายดูอยู่ตอนนี้ — คงไว้เวลารีเฟรชจะได้ไม่หดกลับไป 30
+  const historyLimitRef = useRef(HISTORY_PAGE_SIZE)
   // ตัวจับเวลาหน่วง realtime — เก็บเป็น ref เพื่อให้การ refetch โดยตรงยกเลิกรอบที่รออยู่ได้
   const realtimeTimerRef = useRef(null)
 
@@ -48,6 +77,7 @@ export function useBadmintonData(sessionId, queueMode = 'sequential', forceRest 
     clearTimeout(realtimeTimerRef.current)
     realtimeTimerRef.current = null
     const reqId = ++requestIdRef.current
+    const histReqId = ++historyReqIdRef.current
 
     const [
       playersRes,
@@ -65,7 +95,11 @@ export function useBadmintonData(sessionId, queueMode = 'sequential', forceRest 
         .select('id, court_id, status, started_at, match_players(player_id, player_name, skill, team)')
         .eq('session_id', sessionId)
         .is('ended_at', null),
-      supabase.from('v_match_history').select('*').eq('session_id', sessionId).limit(30),
+      supabase
+        .from('v_match_history')
+        .select('*')
+        .eq('session_id', sessionId)
+        .limit(historyLimitRef.current),
       supabase.from('v_session_player_stats').select('player_id, games, minutes, rested, last_ended_at').eq('session_id', sessionId),
       supabase.from('v_session_summary').select('*').eq('session_id', sessionId).single(),
       supabase.from('v_pair_history').select('*').eq('session_id', sessionId),
@@ -150,42 +184,22 @@ export function useBadmintonData(sessionId, queueMode = 'sequential', forceRest 
       )
     }
 
-    if (historyRes.data) {
-      setHistory(
-        historyRes.data.map((h) => {
-          const clock = (v) =>
-            v ? new Date(v).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) : ''
-
-          // เวลาที่ใช้จริงของเกมนั้น คิดจากตอนกด "เริ่มเกม" ถึงตอนกด "จบเกม"
-          // (ไม่ใช่ตั้งแต่จับคู่ลงคอร์ต — ช่วง pending ยังไม่ได้ตีกัน)
-          const seconds =
-            h.started_at && h.ended_at
-              ? Math.max(0, (new Date(h.ended_at) - new Date(h.started_at)) / 1000)
-              : null
-
-          return {
-            id: h.id,
-            time: clock(h.ended_at),
-            startTime: clock(h.started_at),
-            durationSeconds: seconds,
-            courtName: h.court_name,
-            teamA: h.team_a_names ?? [],
-            teamB: h.team_b_names ?? [],
-          }
-        })
-      )
+    if (historyRes.data && histReqId === historyReqIdRef.current) {
+      setHistory(historyRes.data.map(mapHistoryRow))
     }
 
     setLoading(false)
   }, [sessionId])
 
   useEffect(() => {
+    historyLimitRef.current = HISTORY_PAGE_SIZE
     async function load() {
       await refetchAll()
     }
     load()
     return () => {
       requestIdRef.current += 1
+      historyReqIdRef.current += 1
     }
   }, [refetchAll])
 
@@ -275,6 +289,34 @@ export function useBadmintonData(sessionId, queueMode = 'sequential', forceRest 
   )
 
   const clearActionError = useCallback(() => setActionError(''), [])
+
+  // ขยายประวัติทีละ 30 เกมโดยดึงเฉพาะ v_match_history (ใช้ limit ตั้งแต่ต้นเพื่อไม่ให้มีแถวซ้ำเมื่อมีเกมจบใหม่ระหว่างดู)
+  const loadMoreHistory = useCallback(async () => {
+    if (!sessionId) return false
+    const prevLimit = historyLimitRef.current
+    const nextLimit = prevLimit + HISTORY_PAGE_SIZE
+    historyLimitRef.current = nextLimit
+    const histReqId = ++historyReqIdRef.current
+
+    const { data, error } = await supabase
+      .from('v_match_history')
+      .select('*')
+      .eq('session_id', sessionId)
+      .limit(nextLimit)
+
+    if (histReqId !== historyReqIdRef.current) return false
+
+    if (error) {
+      historyLimitRef.current = prevLimit
+      console.error(error)
+      setActionError(error.message || 'โหลดประวัติเพิ่มไม่สำเร็จ ลองใหม่อีกครั้ง')
+      return false
+    }
+
+    setActionError('')
+    if (data) setHistory(data.map(mapHistoryRow))
+    return true
+  }, [sessionId])
 
   // ผ่าน RPC เพราะต้องสร้าง/อัปเดตแถวใน members ไปพร้อมกันใน transaction เดียว
   // (รายชื่อสมาชิกจึงสะสมขึ้นมาเองโดยไม่ต้องมีหน้าจัดการแยก)
@@ -417,6 +459,21 @@ export function useBadmintonData(sessionId, queueMode = 'sequential', forceRest 
     return repeatGroupReason(waiting, pairingOptions)
   }, [players, pairingOptions])
 
+  // 4 คนถัดไปที่จะได้ลงคอร์ต (ใช้กติกาเดียวกับ assignCourt เป๊ะ) — ถ้ามีไม่ถึง 4 แสดงคนที่รออยู่ตามลำดับคิว
+  const nextUp = useMemo(() => {
+    const waiting = players.filter((p) => p.status === 'waiting')
+    if (waiting.length === 0) return []
+    if (waiting.length < 4) {
+      return [...waiting].sort((a, b) => a.gamesPlayed - b.gamesPlayed || a.queuedAt - b.queuedAt)
+    }
+    const preview = pickNextMatch(waiting, {
+      ...pairingOptions,
+      // แม้คอร์ตจะเต็มหมดก็ยังอยากรู้ว่าถ้าคอร์ตหนึ่งจบก่อน 4 คนไหนจะได้ลงถัดไป
+      freeCourts: Math.max(1, pairingOptions.freeCourts),
+    })
+    return preview ? [...preview.teamA, ...preview.teamB] : []
+  }, [players, pairingOptions])
+
   const assignCourt = useCallback(
     async (courtId) => {
       const waiting = players.filter((p) => p.status === 'waiting')
@@ -471,11 +528,13 @@ export function useBadmintonData(sessionId, queueMode = 'sequential', forceRest 
     history,
     summary,
     repeatGroup,
+    nextUp,
     loading,
     actionError,
     clearActionError,
     // ดึงข้อมูลกระดานใหม่ทั้งชุด — ปุ่มรีเฟรชบนหน้าวันเล่นเรียกตัวนี้
     refresh: refetchAll,
+    loadMoreHistory,
     addPlayer,
     removePlayer,
     togglePaying,

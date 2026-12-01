@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import { FileText, ImageDown } from 'lucide-react'
+import { Copy, FileText, ImageDown } from 'lucide-react'
 import AsyncButton from './AsyncButton'
 import { renderReportImage } from '../utils/reportImage'
-import { reportShareText } from '../utils/report'
-import { shareFile } from '../utils/share'
+import { reportCopyText, reportShareText } from '../utils/report'
+import { copyText, shareFile } from '../utils/share'
 
 const RESULT_TEXT = {
   shared: 'ส่งรูปแล้ว',
@@ -62,6 +62,24 @@ export default function ExportReport({ report }) {
       >
         <ImageDown size={16} aria-hidden="true" />
         บันทึกรูป
+      </AsyncButton>
+
+      <AsyncButton
+        onClick={async () => {
+          setError('')
+          setNotice('')
+          try {
+            await copyText(reportCopyText(report))
+            setNotice('คัดลอกข้อความสรุปแล้ว — วางส่งใน LINE ได้เลย')
+          } catch (err) {
+            console.error(err)
+            setError(`คัดลอกไม่สำเร็จ: ${err.message}`)
+          }
+        }}
+        busyLabel="กำลังคัดลอก..."
+      >
+        <Copy size={16} aria-hidden="true" />
+        คัดลอกข้อความ
       </AsyncButton>
 
       <span className="export-hint">
